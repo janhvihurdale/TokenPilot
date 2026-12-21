@@ -1,5 +1,4 @@
 
-
 import { describe, it, expect } from 'vitest';
 
 import {
@@ -19,6 +18,14 @@ const sampleWorkload: WorkloadInput = {
   outputTokens: '500',
   taskType: 'General chat',
   quality: 'Balanced',
+  cacheable: '20',
+  batchEligible: '30'
+};
+
+const optimizationWorkload: WorkloadInput = {
+  ...sampleWorkload,
+  provider: 'OpenAI',
+  model: 'GPT-6.3 Astra',
   cacheable: '20',
   batchEligible: '30'
 };
@@ -60,7 +67,7 @@ describe('TokenPilot Cost Engine', () => {
   });
 
   it('7. should calculate costs for multiple workloads', () => {
-    const secondWorkload = {
+    const secondWorkload: WorkloadInput = {
       ...sampleWorkload,
       id: 2,
       model: 'GPT-4o-mini'
@@ -76,7 +83,7 @@ describe('TokenPilot Cost Engine', () => {
   });
 
   it('8. should reject unsupported models', () => {
-    const invalidWorkload = {
+    const invalidWorkload: WorkloadInput = {
       ...sampleWorkload,
       model: 'Unknown Model'
     };
@@ -85,7 +92,7 @@ describe('TokenPilot Cost Engine', () => {
   });
 
   it('9. should reject invalid request values', () => {
-    const invalidWorkload = {
+    const invalidWorkload: WorkloadInput = {
       ...sampleWorkload,
       monthlyRequests: '0'
     };
@@ -99,6 +106,59 @@ describe('TokenPilot Cost Engine', () => {
     expect(result.optimizedMonthlyCost).toBeGreaterThanOrEqual(0);
     expect(result.monthlySavings).toBeGreaterThanOrEqual(0);
     expect(result.annualSavings).toBeGreaterThanOrEqual(0);
+  });
+
+  it('11. should calculate caching savings for eligible models', () => {
+    const result = calculateOptimizedCost([optimizationWorkload]);
+
+    expect(result.cachingSavings).toBeGreaterThan(0);
+  });
+
+  it('12. should calculate batch savings for eligible models', () => {
+    const result = calculateOptimizedCost([optimizationWorkload]);
+
+    expect(result.batchSavings).toBeGreaterThan(0);
+  });
+
+  it('13. should not exceed the original workload cost in savings', () => {
+    const result = calculateOptimizedCost([optimizationWorkload]);
+
+    expect(result.monthlySavings).toBeLessThanOrEqual(
+      result.currentMonthlyCost
+    );
+  });
+
+  it('14. should not double-count optimization savings', () => {
+    const result = calculateOptimizedCost([optimizationWorkload]);
+
+    const totalSavings =
+      result.modelOptimizationSavings +
+      result.cachingSavings +
+      result.batchSavings +
+      result.committedCapacitySavings;
+
+    expect(result.monthlySavings).toBeCloseTo(totalSavings);
+
+    expect(result.optimizedMonthlyCost).toBeCloseTo(
+      result.currentMonthlyCost - result.monthlySavings
+    );
+  });
+
+  it('15. should return zero caching and batch savings when not eligible', () => {
+    const workload: WorkloadInput = {
+      ...sampleWorkload,
+      cacheable: '0',
+      batchEligible: '0'
+    };
+
+    const result = calculateOptimizedCost([workload]);
+
+    expect(result.cachingSavings).toBe(0);
+    expect(result.batchSavings).toBe(0);
+
+    expect(result.optimizedMonthlyCost).toBeCloseTo(
+      result.currentMonthlyCost - result.monthlySavings
+    );
   });
 
 });

@@ -33,6 +33,26 @@ export type WorkloadCost = {
   totalOutputTokens: number;
 };
 
+export type ModelRecommendation = {
+  workloadId: number;
+  originalProvider: string;
+  originalModel: string;
+  recommendedProvider: string;
+  recommendedModel: string;
+  originalCost: number;
+  recommendedCost: number;
+  monthlySavings: number;
+  strategy: 'downgrade' | 'routing' | 'no-change';
+};
+
+type ModelTier = 'flagship' | 'mid' | 'small';
+
+const tierRank: Record<ModelTier, number> = {
+  flagship: 3,
+  mid: 2,
+  small: 1
+};
+
 export const providerCatalog = {
   OpenAI: {
     flagship: ['GPT-6.3 Astra'],
@@ -101,7 +121,6 @@ export const pricing: Record<string, ModelPricing> = {
     tier: 'small',
     verified: false
   },
-
   'Claude Sonnet 5': {
     input: 2,
     output: 10,
@@ -126,7 +145,6 @@ export const pricing: Record<string, ModelPricing> = {
     tier: 'small',
     verified: true
   },
-
   'Gemini 2.5 Pro': {
     input: 1.25,
     output: 10,
@@ -148,7 +166,6 @@ export const pricing: Record<string, ModelPricing> = {
     tier: 'small',
     verified: false
   },
-
   'Mistral Large': {
     input: 2,
     output: 6,
@@ -170,7 +187,6 @@ export const pricing: Record<string, ModelPricing> = {
     tier: 'small',
     verified: false
   },
-
   'DeepSeek V4 Pro': {
     input: 1.32,
     output: 3.96,
@@ -187,7 +203,6 @@ export const pricing: Record<string, ModelPricing> = {
     tier: 'mid',
     verified: true
   },
-
   'openai/gpt-oss-120b': {
     input: 0.33,
     output: 0.71,
@@ -204,8 +219,6 @@ export const pricing: Record<string, ModelPricing> = {
     tier: 'small',
     verified: true
   },
-
-  // Legacy models retained for backward compatibility and tests.
   'GPT-4o': {
     input: 2.5,
     output: 10,
@@ -264,34 +277,56 @@ function getPercentage(value: string, field = 'Percentage'): number {
   return number / 100;
 }
 
+function getModelTier(model: string): ModelTier | undefined {
+  return pricing[model]?.tier;
+}
+
+function getMinimumTier(quality: string, currentModel: string): ModelTier {
+  const normalized = quality.trim().toLowerCase();
+
+  if (normalized === 'high' || normalized === 'strict') {
+    return 'flagship';
+  }
+
+  if (normalized === 'low' || normalized === 'basic') {
+    return 'small';
+  }
+
+  if (
+    normalized === 'medium' ||
+    normalized === 'balanced' ||
+    normalized === 'standard'
+  ) {
+    return 'mid';
+  }
+
+  return getModelTier(currentModel) ?? 'mid';
+}
+
+function getProviderForModel(model: string): string {
+  for (const [provider, tiers] of Object.entries(providerCatalog)) {
+    if (Object.values(tiers).flat().includes(model)) {
+      return provider;
+    }
+  }
+
+  return 'Unknown';
+}
+
 export function validateWorkload(workload: WorkloadInput): void {
   if (!workload || typeof workload !== 'object') {
     throw new Error('Invalid workload.');
   }
 
-  const requests = parseNumber(
-    workload.monthlyRequests,
-    'Monthly requests'
-  );
-
-  const input = parseNumber(
-    workload.inputTokens,
-    'Input tokens'
-  );
-
-  const output = parseNumber(
-    workload.outputTokens,
-    'Output tokens'
-  );
+  const requests = parseNumber(workload.monthlyRequests, 'Monthly requests');
+  const input = parseNumber(workload.inputTokens, 'Input tokens');
+  const output = parseNumber(workload.outputTokens, 'Output tokens');
 
   if (!Number.isSafeInteger(requests) || requests <= 0) {
     throw new Error('Monthly requests must be a positive whole number.');
   }
 
-  if (
-    !Number.isSafeInteger(input) ||
-    !Number.isSafeInteger(output)
-  ) {
+  if (!Number.isSafeInteger(input) || !Number.isSafeInteger(output)) {
     throw new Error('Token counts must be whole numbers.');
   }
 
@@ -305,19 +340,14 @@ export function validateWorkload(workload: WorkloadInput): void {
   }
 }
 
-export function calculateWorkloadCost(
-  workload: WorkloadInput
-): WorkloadCost {
+export function calculateWorkloadCost(workload: WorkloadInput): WorkloadCost {
   validateWorkload(workload);
 
   const rate = pricing[workload.model];
-
   const requests = Number(workload.monthlyRequests);
-  const inputTokensPerRequest = Number(workload.inputTokens);
-  const outputTokensPerRequest = Number(workload.outputTokens);
 
-  const totalInputTokens = inputTokensPerRequest * requests;
-  const totalOutputTokens = outputTokensPerRequest * requests;
+  const totalInputTokens = Number(workload.inputTokens) * requests;
+  const totalOutputTokens = Number(workload.outputTokens) * requests;
 
   const inputCost =
     (totalInputTokens * rate.input) /
@@ -355,21 +385,145 @@ export function calculateTotalCost(workloads: WorkloadInput[]) {
   };
 }
 
+export function recommendDowngrade(
+  workload: WorkloadInput
+): ModelRecommendation {
+  const originalCost = calculateWorkloadCost(workload);
+  const minimumTier = getMinimumTier(workload.quality, workload.model);
+
+  const providerModels = Object.values(
+    providerCatalog[workload.provider as keyof typeof providerCatalog] ?? {}
+  ).flat();
+
+  const candidates = providerModels
+    .filter((model) => model !== workload.model)
+    .filter((model) => {
+      const tier = getModelTier(model);
+      return tier && tierRank[tier] >= tierRank[minimumTier];
+    })
+    .map((model) => ({
+      model,
+      cost: calculateWorkloadCost({ ...workload, model }).totalCost
+    }))
+    .filter((candidate) => candidate.cost < originalCost.totalCost)
+    .sort((a, b) => a.cost - b.cost);
+
+  const best = candidates[0];
+
+  if (!best) {
+    return {
+      workloadId: workload.id,
+      originalProvider: workload.provider,
+      originalModel: workload.model,
+      recommendedProvider: workload.provider,
+      recommendedModel: workload.model,
+      originalCost: originalCost.totalCost,
+      recommendedCost: originalCost.totalCost,
+      monthlySavings: 0,
+      strategy: 'no-change'
+    };
+  }
+
+  return {
+    workloadId: workload.id,
+    originalProvider: workload.provider,
+    originalModel: workload.model,
+    recommendedProvider: workload.provider,
+    recommendedModel: best.model,
+    originalCost: originalCost.totalCost,
+    recommendedCost: best.cost,
+    monthlySavings: originalCost.totalCost - best.cost,
+    strategy: 'downgrade'
+  };
+}
+
+export function recommendRouting(
+  workload: WorkloadInput
+): ModelRecommendation {
+  const originalCost = calculateWorkloadCost(workload);
+  const minimumTier = getMinimumTier(workload.quality, workload.model);
+
+  const candidates = Object.entries(pricing)
+    .filter(([, rate]) =>
+      rate.tier && tierRank[rate.tier] >= tierRank[minimumTier]
+    )
+    .map(([model]) => ({
+      model,
+      provider: getProviderForModel(model),
+      cost: calculateWorkloadCost({ ...workload, model }).totalCost
+    }))
+    .filter((candidate) => candidate.cost < originalCost.totalCost)
+    .sort((a, b) => a.cost - b.cost);
+
+  const best = candidates[0];
+
+  if (!best) {
+    return {
+      workloadId: workload.id,
+      originalProvider: workload.provider,
+      originalModel: workload.model,
+      recommendedProvider: workload.provider,
+      recommendedModel: workload.model,
+      originalCost: originalCost.totalCost,
+      recommendedCost: originalCost.totalCost,
+      monthlySavings: 0,
+      strategy: 'no-change'
+    };
+  }
+
+  return {
+    workloadId: workload.id,
+    originalProvider: workload.provider,
+    originalModel: workload.model,
+    recommendedProvider: best.provider,
+    recommendedModel: best.model,
+    originalCost: originalCost.totalCost,
+    recommendedCost: best.cost,
+    monthlySavings: originalCost.totalCost - best.cost,
+    strategy: best.provider === workload.provider ? 'downgrade' : 'routing'
+  };
+}
+
 export function calculateOptimizedCost(workloads: WorkloadInput[]) {
   const current = calculateTotalCost(workloads);
 
+  let downgradeSavings = 0;
+  let routingSavings = 0;
   let cachingSavings = 0;
   let batchSavings = 0;
+  let committedCapacitySavings = 0;
+
+  const recommendations: ModelRecommendation[] = [];
 
   workloads.forEach((workload) => {
-    const cost = calculateWorkloadCost(workload);
-    const rate = pricing[workload.model];
+    const originalCost = calculateWorkloadCost(workload);
+    const downgrade = recommendDowngrade(workload);
+    const routing = recommendRouting(workload);
 
-    const cacheable = getPercentage(
-      workload.cacheable,
-      'Cacheable percentage'
-    );
+    // Select one model optimization only to avoid double counting.
+    const chosen =
+      routing.monthlySavings > downgrade.monthlySavings
+        ? routing
+        : downgrade;
 
+    recommendations.push(chosen);
+
+    if (chosen.strategy === 'downgrade') {
+      downgradeSavings += chosen.monthlySavings;
+    } else if (chosen.strategy === 'routing') {
+      routingSavings += chosen.monthlySavings;
+    }
+
+    const optimizedWorkload: WorkloadInput = {
+      ...workload,
+      provider: chosen.recommendedProvider,
+      model: chosen.recommendedModel
+    };
+
+    const optimizedCost = calculateWorkloadCost(optimizedWorkload);
+    const rate = pricing[optimizedWorkload.model];
+
+    const cacheable = getPercentage(workload.cacheable, 'Cacheable percentage');
     const batchEligible = getPercentage(
       workload.batchEligible,
       'Batch eligible percentage'
@@ -377,9 +531,8 @@ export function calculateOptimizedCost(workloads: WorkloadInput[]) {
 
     let workloadCacheSavings = 0;
 
-    // Apply caching savings only when the model has a cached input rate.
     if (rate.cachedInput !== undefined && cacheable > 0) {
-      const cachedTokens = cost.totalInputTokens * cacheable;
+      const cachedTokens = optimizedCost.totalInputTokens * cacheable;
 
       const normalCost =
         (cachedTokens * rate.input) /
@@ -389,30 +542,59 @@ export function calculateOptimizedCost(workloads: WorkloadInput[]) {
         (cachedTokens * rate.cachedInput) /
         optimizationAssumptions.tokensPerMillion;
 
-      workloadCacheSavings = Math.max(
-        0,
-        normalCost - cachedCost
-      );
-
+      workloadCacheSavings = Math.max(0, normalCost - cachedCost);
       cachingSavings += workloadCacheSavings;
     }
 
-    // Batch savings apply to the remaining cost after caching.
-    const remainingCost = Math.max(
+    const afterCaching = Math.max(
       0,
-      cost.totalCost - workloadCacheSavings
+      optimizedCost.totalCost - workloadCacheSavings
     );
 
-    if (rate.batchDiscount !== undefined && batchEligible > 0) {
-      batchSavings +=
-        remainingCost * batchEligible * rate.batchDiscount;
+    let workloadBatchSavings = 0;
+
+    // Use the selected model's batch rate, or the original model's
+    // batch rate when the routing candidate has no batch rate.
+    const batchDiscount =
+      rate.batchDiscount ?? pricing[workload.model].batchDiscount;
+
+    if (batchDiscount !== undefined && batchEligible > 0) {
+      workloadBatchSavings =
+        afterCaching * batchEligible * batchDiscount;
+
+      batchSavings += workloadBatchSavings;
+    }
+
+    const afterBatch = Math.max(
+      0,
+      afterCaching - workloadBatchSavings
+    );
+
+    committedCapacitySavings +=
+      afterBatch * optimizationAssumptions.committedCapacityDiscount;
+
+    // Keep a safe fallback if a future model calculation produces
+    // an unexpected cost increase.
+    if (optimizedCost.totalCost > originalCost.totalCost) {
+      recommendations[recommendations.length - 1] = {
+        ...chosen,
+        recommendedProvider: workload.provider,
+        recommendedModel: workload.model,
+        recommendedCost: originalCost.totalCost,
+        monthlySavings: 0,
+        strategy: 'no-change'
+      };
     }
   });
 
-  const monthlySavings = Math.min(
-    current.monthlyCost,
-    cachingSavings + batchSavings
-  );
+  const totalSavings =
+    downgradeSavings +
+    routingSavings +
+    cachingSavings +
+    batchSavings +
+    committedCapacitySavings;
+
+  const monthlySavings = Math.min(current.monthlyCost, totalSavings);
 
   const optimizedMonthlyCost = Math.max(
     0,
@@ -422,12 +604,21 @@ export function calculateOptimizedCost(workloads: WorkloadInput[]) {
   return {
     currentMonthlyCost: current.monthlyCost,
     currentAnnualCost: current.annualCost,
+
+    downgradeSavings,
+    routingSavings,
+    modelOptimizationSavings: downgradeSavings + routingSavings,
     cachingSavings,
     batchSavings,
+    committedCapacitySavings,
+
+    recommendations,
+
     optimizedMonthlyCost,
     optimizedAnnualCost: optimizedMonthlyCost * 12,
     monthlySavings,
     annualSavings: monthlySavings * 12,
+
     savingsPercentage:
       current.monthlyCost > 0
         ? (monthlySavings / current.monthlyCost) * 100
