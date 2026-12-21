@@ -1,54 +1,70 @@
+
 # TokenPilot — Project Retrospective
 
 ## 1. What went well during development?
 
-The project helped me understand how a full-stack application works across frontend, backend, AI integration, and database layers. Setting up React with TypeScript and connecting it to an Express backend provided practical experience with application architecture.
+One of the best parts of developing TokenPilot was getting practical experience building a full-stack application. I worked with React, TypeScript, Node.js, Express, Supabase, and Google Gemini. Connecting these technologies helped me understand how different parts of a web application communicate with each other.
 
-Integrating Google Gemini was another valuable part of the development process. It helped me explore how natural-language input can be converted into structured workload information.
+I successfully created the frontend pages, connected backend APIs, and implemented workload cost calculations. Developing the cost analyzer was particularly useful because it required understanding token usage, input and output pricing, and monthly spending calculations.
 
-I also successfully connected Supabase for storing usage records and demo request leads. Building the cost analyzer and dashboard helped me understand how to organize application data and present calculations through a user-friendly interface.
+Integrating Google Gemini for natural-language workload intake was another positive learning experience. It helped me understand how AI can simplify user input while keeping the actual cost calculations deterministic.
 
-Using Git and GitHub throughout development also helped me track code changes and maintain the project repository.
+I also used Git and GitHub to manage development changes. Writing documentation and setting up GitHub Actions gave me experience with project organization and automated checks.
+
+Overall, I am happy that I was able to develop a working application and improve my understanding of full-stack development.
 
 ## 2. What were the biggest challenges?
 
-One of the main challenges was connecting the frontend and backend correctly. I had to understand API endpoints, server configuration, and how frontend requests communicate with backend services.
+The biggest challenge was integrating the frontend and backend. I needed to understand how API requests, responses, server configuration, and error handling work together.
 
-Database configuration was another challenge. Setting up Supabase, creating tables, and verifying that records were saved correctly required careful testing.
+Configuring Supabase was another challenge. I had to manage environment variables and understand how application data should be stored and retrieved securely.
 
-I also faced UI styling issues while improving the application's visual appearance. Making the pages consistent and professional required multiple adjustments.
+Developing the cost optimization engine also required careful thinking. Different optimization strategies should not count the same savings twice. I worked on separating model optimization, caching, batch processing, and committed-capacity savings.
 
-Another challenge was understanding how to organize cost calculations so that the application uses deterministic logic rather than relying on AI for financial calculations.
+Another challenge was improving the user interface. I wanted TokenPilot to look like a professional SaaS product rather than a basic development project. This required several design and styling adjustments.
+
+Testing also took time because some test expectations needed updating when the optimization logic became more advanced.
+
+These challenges taught me that debugging and testing are important parts of software development, not just activities performed at the end.
 
 ## 3. What would I do differently next time?
 
-I would begin by creating a more detailed development plan and breaking the assignment into smaller milestones.
+If I started this project again, I would create a more detailed development plan before writing code. I would divide the work into smaller milestones and decide which features were essential for the first working version.
 
-I would also define the database schema and API contracts before developing the frontend. This would reduce integration issues later.
+I would define the database schema and API contracts earlier. This would make frontend and backend integration easier and reduce changes during development.
 
-I would write unit tests alongside the cost calculation logic instead of postponing testing until the end.
+I would also write unit tests while implementing each important function instead of waiting until the end. This would help identify calculation errors earlier.
 
-I would also reserve dedicated time for deployment, documentation, accessibility checks, and performance optimization.
+Another improvement would be to verify model pricing information directly from official provider documentation before adding it to the application. Pricing accuracy is especially important in a cost estimation product.
+
+I would also allocate separate time for deployment, documentation, accessibility, and performance testing. These activities are easy to underestimate when most development time is spent building features.
 
 ## 4. What did I learn from this project?
 
-I gained practical experience with React, TypeScript, Node.js, Express, Supabase, and Google Gemini integration.
+This project improved my practical understanding of full-stack web development. I learned how React and TypeScript can be used to create interactive interfaces and how Node.js and Express can provide backend functionality.
 
-I learned how to connect frontend components with backend APIs, store application data in a database, and manage environment variables.
+I gained experience connecting a frontend application with backend APIs and using Supabase for persistent data storage.
 
-The project also improved my understanding of token-based LLM pricing, cost estimation, model comparison, and optimization strategies.
+The Gemini integration helped me understand how natural-language input can be converted into structured information. I also learned why AI-generated information should be validated before being used by an application.
 
-I learned the importance of keeping API credentials secure and maintaining readable project documentation.
+Another important learning was the difference between AI-assisted input and deterministic business logic. Token cost calculations should follow predictable formulas rather than depend on an AI-generated estimate.
 
-Most importantly, I understood that building a full-stack application involves more than writing code. Testing, security, usability, and deployment are equally important.
+I also learned about Git workflows, automated testing, environment variables, API security, and technical documentation.
+
+The project improved my debugging skills and taught me to read error messages carefully instead of making random code changes.
+
+Most importantly, I understood that a complete software project requires planning, development, testing, security, usability, and deployment.
 
 ## 5. What would I improve with more time?
 
-With more development time, I would expand the model pricing catalog and improve the optimization engine with additional strategies such as model downgrading, intelligent routing, and committed capacity discounts.
+With additional time, I would focus on improving the accuracy and reliability of TokenPilot. I would regularly verify model pricing against official provider sources and maintain clear records of when pricing information was last checked.
 
-I would also implement public shareable reports, dynamic social preview images, and transactional email notifications.
+I would expand automated testing, especially for backend APIs, invalid inputs, and AI response validation. More test cases would help ensure that the application handles unexpected inputs safely.
 
-I would improve automated test coverage for backend APIs and AI response validation.
+I would also complete production deployment and configure the application so that users can access it through a public URL. Performance improvements, code splitting, accessibility checks, and Lighthouse audits would be important next steps.
 
-Finally, I would complete production deployment, run Lighthouse audits, improve accessibility, and conduct usability testing with real users.
+Another improvement would be to complete shareable public reports with suitable privacy protections and dynamic social preview images.
 
+Finally, I would conduct usability testing with real users and collect feedback about the workload input process, cost breakdown, and recommendations. This would help identify confusing areas and prioritize future improvements.
+
+The project has provided a strong learning foundation, and these improvements would help make TokenPilot more reliable and useful.
