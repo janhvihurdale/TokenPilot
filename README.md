@@ -115,3 +115,15 @@ This repository contains the TokenPilot application source code. Refer to the pr
 Developed as part of a Web Development Intern take-home assignment.
 
 **GitHub:** https://github.com/janhvihurdale/TokenPilot
+
+## Application Screenshots
+
+### Home Page
+![TokenPilot Home](screenshots/home.png)
+
+### Dashboard
+![TokenPilot Dashboard](screenshots/dashboard.png)
+
+### Cost Analyzer
+![TokenPilot Cost Analyzer](screenshots/cost-analyzer.png)
+
